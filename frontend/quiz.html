@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quiz - Tomatrix LMS</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body {
+      background: linear-gradient(135deg, #4A90E2 0%, #6C63FF 50%, #34A853 100%);
+      display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 2rem;
+    }
+    .container { background: white; border-radius: 18px; padding: 2rem; width: 520px; max-width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.25); }
+    h2 { font-size: 22px; margin-bottom: 4px; color: #222; }
+    .subtitle { font-size: 13px; color: #999; margin-bottom: 1.2rem; }
+ 
+    .progress-track { background: #eef1f5; border-radius: 99px; height: 8px; margin-bottom: 1.5rem; overflow: hidden; }
+    .progress-track-fill { height: 8px; border-radius: 99px; background: linear-gradient(135deg,#4A90E2,#6C63FF); transition: width 0.3s; }
+ 
+    .q-counter { font-size: 12px; font-weight: 700; color: #4A90E2; margin-bottom: 8px; letter-spacing: 0.05em; }
+    .question { font-size: 16px; font-weight: 700; margin-bottom: 1.1rem; line-height: 1.5; color: #222; }
+ 
+    .option {
+      width: 100%; text-align: left; padding: 12px 16px; border: 1.5px solid #e3e6ea; border-radius: 12px;
+      background: #fafbfc; font-size: 14px; cursor: pointer; margin-bottom: 9px; transition: all 0.15s; font-weight: 500; color: #333;
+    }
+    .option:hover:not(:disabled) { border-color: #4A90E2; background: #f0f6ff; transform: translateX(2px); }
+    .option.correct { border-color: #34A853; background: #e6f4ea; color: #2c9148; font-weight: 700; }
+    .option.wrong { border-color: #EA4335; background: #fce8e6; color: #d23a2c; font-weight: 700; }
+    .option:disabled { cursor: not-allowed; }
+ 
+    .feedback { font-size: 13px; margin: 6px 0 14px; font-weight: 700; min-height: 18px; }
+    .feedback.good { color: #34A853; }
+    .feedback.bad { color: #EA4335; }
+ 
+    button.next-btn {
+      width: 100%; padding: 13px; background: linear-gradient(135deg,#4A90E2,#6C63FF); color: white; border: none;
+      border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 0.5rem; display: none;
+      box-shadow: 0 6px 16px rgba(74,144,226,0.35); transition: transform 0.15s;
+    }
+    button.next-btn:hover { transform: translateY(-2px); }
+ 
+    .result-screen { display: none; text-align: center; }
+    .result-emoji { font-size: 52px; margin-bottom: 10px; }
+    .result-title { font-size: 22px; font-weight: 800; margin-bottom: 6px; color: #222; }
+    .result-score { font-size: 15px; color: #777; margin-bottom: 1.5rem; }
+    .result-score b { color: #4A90E2; }
+  </style>
+</head>
+<body>
+  <div class="container">
+ 
+    <div id="quiz-screen">
+      <h2>Module Quiz</h2>
+      <div class="subtitle">Score 60% or higher to unlock the next module.</div>
+      <div class="progress-track"><div class="progress-track-fill" id="quiz-progress" style="width:0%"></div></div>
+      <div class="q-counter" id="q-counter">Question 1 of 5</div>
+      <div class="question" id="question"></div>
+      <div id="options"></div>
+      <div class="feedback" id="feedback"></div>
+      <button class="next-btn" id="next-btn" onclick="nextQuestion()">Next Question →</button>
+    </div>
+ 
+    <div class="result-screen" id="result-screen">
+      <div class="result-emoji" id="result-emoji">🎉</div>
+      <div class="result-title" id="result-title">Great job!</div>
+      <div class="result-score" id="result-score"></div>
+      <button class="next-btn" id="finish-btn" style="display:block;" onclick="goNext()">Back to Dashboard</button>
+    </div>
+ 
+  </div>
+ 
+  <script>
+    const studentId = localStorage.getItem('studentId');
+    const moduleId = localStorage.getItem('moduleId');
+    const PASS_THRESHOLD = 0.6; // 60%
+    const NUM_QUESTIONS = 5;
+ 
+    // Bank of questions related to the LMS automation flow (system covers any module)
+    const questionBank = [
+      { q: 'What does sequential unlocking mean in this LMS?', opts: ['All lessons open at once', 'Each lesson unlocks after the previous one is completed', 'A teacher manually unlocks lessons', 'Lessons unlock randomly'], ans: 1 },
+      { q: 'How many micro-lessons make up each module?', opts: ['3', '4', '5', '6'], ans: 2 },
+      { q: 'What happens after all micro-lessons in a module are marked complete?', opts: ['The track ends', 'The next track starts automatically', 'The student is redirected to the module quiz', 'Nothing happens'], ans: 2 },
+      { q: 'What action unlocks the next module?', opts: ['Waiting 24 hours', 'Passing the module quiz', 'Asking the admin', 'Refreshing the page'], ans: 1 },
+      { q: 'What information does the progress dashboard show in real time?', opts: ['Only the lesson titles', 'Only the track name', 'Percentage completed, lessons done, and next steps', 'Nothing until the course ends'], ans: 2 },
+      { q: 'When does a student choose their learning track?', opts: ['After finishing module 5', 'During signup / onboarding', 'Only an admin can assign it', 'At random by the system'], ans: 1 },
+      { q: 'What is the minimum passing score to move to the next module?', opts: ['100%', '80%', '60%', '40%'], ans: 2 },
+      { q: 'At the start of a track, which module is unlocked?', opts: ['All modules', 'Only Module 1', 'The last module', 'None'], ans: 1 },
+      { q: "What is stored to track a student's status on each micro-lesson?", opts: ['Their browser history', 'A progress record with status (locked/unlocked/done)', 'Nothing, it is calculated live', 'An email notification'], ans: 1 },
+      { q: 'If a student fails the module quiz, what should happen?', opts: ['The next module unlocks anyway', 'The student is removed from the track', 'They should be able to retake the quiz', 'Their progress resets to zero'], ans: 2 },
+      { q: 'Which table links a student to their chosen learning path?', opts: ['quiz_results', 'students (selected_track)', 'micro_lessons', 'modules'], ans: 1 },
+      { q: 'What triggers a micro-lesson to unlock?', opts: ['Completing the previous micro-lesson', 'The calendar date changing', 'Logging in for the first time', 'Visiting the dashboard'], ans: 0 },
+    ];
+ 
+    function pickQuestions() {
+      const shuffled = [...questionBank].sort(() => Math.random() - 0.5);
+      return shuffled.slice(0, NUM_QUESTIONS);
+    }
+ 
+    const quizQuestions = pickQuestions();
+    let currentIndex = 0;
+    let correctCount = 0;
+ 
+    function renderQuestion() {
+      const q = quizQuestions[currentIndex];
+      document.getElementById('q-counter').textContent = `Question ${currentIndex + 1} of ${quizQuestions.length}`;
+      document.getElementById('quiz-progress').style.width = `${(currentIndex / quizQuestions.length) * 100}%`;
+      document.getElementById('question').textContent = q.q;
+      document.getElementById('feedback').textContent = '';
+      document.getElementById('feedback').className = 'feedback';
+      document.getElementById('next-btn').style.display = 'none';
+ 
+      document.getElementById('options').innerHTML = q.opts.map((o, i) =>
+        `<button class="option" id="opt-${i}" onclick="answer(${i})">${o}</button>`
+      ).join('');
+    }
+ 
+    function answer(chosen) {
+      const q = quizQuestions[currentIndex];
+      document.querySelectorAll('.option').forEach(b => b.disabled = true);
+ 
+      const isCorrect = chosen === q.ans;
+      if (isCorrect) correctCount++;
+ 
+      document.getElementById('opt-' + chosen).classList.add(isCorrect ? 'correct' : 'wrong');
+      if (!isCorrect) document.getElementById('opt-' + q.ans).classList.add('correct');
+ 
+      const fb = document.getElementById('feedback');
+      fb.textContent = isCorrect ? '✓ Correct!' : 'Not quite — correct answer highlighted.';
+      fb.className = 'feedback ' + (isCorrect ? 'good' : 'bad');
+ 
+      const nextBtn = document.getElementById('next-btn');
+      nextBtn.style.display = 'block';
+      nextBtn.textContent = currentIndex < quizQuestions.length - 1 ? 'Next Question →' : 'See Results →';
+    }
+ 
+    function nextQuestion() {
+      currentIndex++;
+      if (currentIndex < quizQuestions.length) {
+        renderQuestion();
+      } else {
+        document.getElementById('quiz-progress').style.width = '100%';
+        finishQuiz();
+      }
+    }
+ 
+    function finishQuiz() {
+      const scorePct = Math.round((correctCount / quizQuestions.length) * 100);
+      const passed = (correctCount / quizQuestions.length) >= PASS_THRESHOLD;
+ 
+      document.getElementById('quiz-screen').style.display = 'none';
+      document.getElementById('result-screen').style.display = 'block';
+ 
+      document.getElementById('result-emoji').textContent = passed ? '🎉' : '📚';
+      document.getElementById('result-title').textContent = passed ? 'Module Passed!' : 'Almost there!';
+      document.getElementById('result-score').innerHTML =
+        `You scored <b>${correctCount}/${quizQuestions.length} (${scorePct}%)</b>. ` +
+        (passed ? 'The next module is now unlocked.' : 'You need at least 60% to unlock the next module. Try again!');
+ 
+      fetch('http://localhost:3000/api/progress/quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ student_id: studentId, module_id: moduleId, passed })
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (passed && data.message && data.message.toLowerCase().includes('complete')) {
+          document.getElementById('result-emoji').textContent = '🏆';
+          document.getElementById('result-title').textContent = 'Track Complete!';
+        }
+        document.getElementById('finish-btn').textContent = passed ? 'Back to Dashboard' : 'Retake Quiz';
+        document.getElementById('finish-btn').onclick = passed ? goNext : retakeQuiz;
+      });
+    }
+ 
+    function retakeQuiz() {
+      window.location.reload();
+    }
+ 
+    function goNext() {
+      window.location.href = 'dashboard.html';
+    }
+ 
+    renderQuestion();
+  </script>
+</body>
+</html>
+ 

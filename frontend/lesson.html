@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson - Tomatrix LMS</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { background: #f3f5f9; min-height: 100vh; padding: 2rem; }
+    .container { max-width: 640px; margin: 0 auto; }
+ 
+    .back-btn {
+      font-size: 13px; color: #4A90E2; cursor: pointer; margin-bottom: 1.2rem; display: inline-flex;
+      align-items: center; gap: 6px; font-weight: 700; background: white; padding: 8px 14px;
+      border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .back-btn:hover { background: #f0f6ff; }
+ 
+    h2 { font-size: 22px; margin-bottom: 1.4rem; color: #222; }
+ 
+    .lesson-row {
+      background: white; border-radius: 14px; padding: 14px 16px; margin-bottom: 10px;
+      display: flex; align-items: center; gap: 14px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.05);
+      transition: all 0.2s; border: 2px solid transparent;
+    }
+    .lesson-row:hover:not(.locked) { border-color: #dceaff; transform: translateY(-1px); }
+    .lesson-row.locked { opacity: 0.5; cursor: not-allowed; }
+ 
+    .lesson-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; flex-shrink: 0; }
+    .icon-done { background: linear-gradient(135deg,#e6f4ea,#d4f0dd); color: #34A853; }
+    .icon-open { background: linear-gradient(135deg,#e8f0fe,#dbe8fc); color: #4A90E2; }
+    .icon-lock { background: #f0f1f3; color: #aaa; }
+ 
+    .lesson-title { font-size: 14px; flex: 1; font-weight: 600; color: #333; }
+    .badge { font-size: 11px; padding: 3px 10px; border-radius: 99px; font-weight: 700; }
+    .badge-done { background: #e6f4ea; color: #34A853; }
+    .badge-open { background: #e8f0fe; color: #4A90E2; }
+    .badge-lock { background: #f0f1f3; color: #999; }
+ 
+    .lesson-view { background: white; border-radius: 16px; padding: 1.8rem; box-shadow: 0 6px 20px rgba(0,0,0,0.06); display: none; }
+    .lesson-view .lv-tag { font-size: 11px; font-weight: 800; color: #4A90E2; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
+    .lesson-view h3 { font-size: 20px; margin-bottom: 14px; color: #222; }
+    .lesson-view p { font-size: 14.5px; color: #555; line-height: 1.8; margin-bottom: 0.9rem; }
+    .lesson-view ul { margin: 0.6rem 0 1.1rem 1.2rem; }
+    .lesson-view li { font-size: 14.5px; color: #555; line-height: 1.8; margin-bottom: 0.4rem; }
+    .lesson-view .tip-box {
+      background: #f0f6ff; border-left: 4px solid #4A90E2; border-radius: 10px;
+      padding: 12px 16px; font-size: 13.5px; color: #356; margin: 1rem 0 1.4rem; line-height: 1.6;
+    }
+ 
+    button { padding: 12px 26px; background: linear-gradient(135deg,#4A90E2,#6C63FF); color: white; border: none; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 16px rgba(74,144,226,0.35); transition: transform 0.15s; }
+    button:hover { transform: translateY(-2px); }
+    .quiz-btn { background: linear-gradient(135deg,#34A853,#2c9148); margin-top: 1rem; display: block; width: 100%; padding: 14px; text-align: center; box-shadow: 0 6px 16px rgba(52,168,83,0.35); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <span class="back-btn" onclick="window.location.href='dashboard.html'">← Back to Dashboard</span>
+    <h2 id="module-title">Module Lessons</h2>
+ 
+    <div id="lesson-list"></div>
+ 
+    <div class="lesson-view" id="lesson-view">
+      <div class="lv-tag" id="lv-tag">Lesson</div>
+      <h3 id="lv-title"></h3>
+      <div id="lv-body"></div>
+      <button onclick="completeLesson()">Mark as Complete ✓</button>
+    </div>
+ 
+    <div id="quiz-area" style="display:none;margin-top:1rem;">
+      <button class="quiz-btn" onclick="goToQuiz()">All lessons done! Take the Quiz →</button>
+    </div>
+  </div>
+ 
+  <script>
+    const studentId = localStorage.getItem('studentId');
+    const moduleId = localStorage.getItem('moduleId');
+    let currentLessonId = null;
+    let allLessons = [];
+    let allProgress = [];
+ 
+    if (!studentId || !moduleId) window.location.href = 'index.html';
+ 
+    // Rich content templates based on the lesson's position in the module (1-5).
+    // Works generically across every module/track since each module has the
+    // same 5-step micro-lesson structure (Overview, Core Concepts, Practice, Deep Dive, Recap).
+    const lessonContent = {
+      1: { // Overview & Goals
+        tag: 'Getting Started',
+        intro: `Welcome to this module! Before diving into the details, let's set the stage. This lesson gives you the big picture — what you'll learn, why it matters, and how it fits into the bigger track you've chosen.`,
+        points: [
+          'Understand the main goal of this module and what skill it builds toward.',
+          'See how this module connects to the ones before and after it.',
+          'Get familiar with key terms and vocabulary you\'ll encounter throughout.',
+          'Set a personal learning goal — what do you want to be able to do by the end?'
+        ],
+        tip: '💡 Tip: Skim through all five lessons in this module first to get a sense of the journey, then come back and go through each one in depth.'
+      },
+      2: { // Core Concepts
+        tag: 'Core Concepts',
+        intro: `Now that you know where you're headed, let's build the foundation. This lesson covers the essential concepts and theory you'll rely on for everything that follows in this module.`,
+        points: [
+          'Break down the core idea into smaller, easy-to-understand pieces.',
+          'Learn the "why" behind each concept, not just the "what".',
+          'Review common terminology with simple definitions and examples.',
+          'Identify how these concepts relate to real-world use cases.'
+        ],
+        tip: '💡 Tip: Try explaining each concept in your own words out loud — if you can teach it simply, you understand it well.'
+      },
+      3: { // Hands-on Practice
+        tag: 'Hands-on Practice',
+        intro: `Time to get your hands dirty! This lesson is all about applying what you just learned through guided practice exercises and small tasks.`,
+        points: [
+          'Work through a step-by-step guided exercise related to this module\'s topic.',
+          'Practice using the tools, code, or techniques introduced earlier.',
+          'Make mistakes safely — this is the best place to experiment and learn.',
+          'Compare your approach with the suggested solution and note any differences.'
+        ],
+        tip: '💡 Tip: Don\'t aim for perfection here — focus on repetition. The more you practice, the more natural it becomes.'
+      },
+      4: { // Deep Dive
+        tag: 'Deep Dive',
+        intro: `Ready to go further? This lesson explores advanced details, edge cases, and "behind the scenes" thinking that separates a beginner understanding from a confident one.`,
+        points: [
+          'Explore advanced techniques and less obvious details related to the topic.',
+          'Understand common pitfalls and how experienced practitioners avoid them.',
+          'See how this topic connects to other tracks and modules in the LMS.',
+          'Challenge yourself with a slightly harder problem than before.'
+        ],
+        tip: '💡 Tip: It\'s okay if some of this feels challenging — deep dives are meant to stretch your thinking. Revisit it later if needed.'
+      },
+      5: { // Wrap-up & Recap
+        tag: 'Wrap-Up & Recap',
+        intro: `You've made it to the final lesson of this module! Let's tie everything together, review what you've learned, and prepare for the module quiz.`,
+        points: [
+          'Recap the key takeaways from all four previous lessons in this module.',
+          'Review your notes and identify any topics you want to revisit.',
+          'Reflect on how your understanding has changed since Lesson 1.',
+          'Get ready — completing this lesson unlocks the module quiz!'
+        ],
+        tip: '💡 Tip: Take a short break before attempting the quiz. A fresh mind retains information better.'
+      }
+    };
+ 
+    function loadData() {
+      Promise.all([
+        fetch(`http://localhost:3000/api/modules/${moduleId}/lessons`).then(r => r.json()),
+        fetch(`http://localhost:3000/api/progress/${studentId}`).then(r => r.json())
+      ]).then(([lessons, progress]) => {
+        allLessons = lessons;
+        allProgress = progress.filter(p => p.module_id == moduleId);
+        renderLessons();
+      });
+    }
+ 
+    function renderLessons() {
+      const el = document.getElementById('lesson-list');
+      el.innerHTML = allLessons.map(lesson => {
+        const prog = allProgress.find(p => p.lesson_id === lesson.id);
+        const status = prog ? prog.status : 'locked';
+        let iconClass = 'icon-lock', iconHtml = '🔒', badgeClass = 'badge-lock', badgeText = 'Locked';
+        if (status === 'done') { iconClass = 'icon-done'; iconHtml = '✓'; badgeClass = 'badge-done'; badgeText = 'Done'; }
+        if (status === 'unlocked') { iconClass = 'icon-open'; iconHtml = lesson.sequence_order; badgeClass = 'badge-open'; badgeText = 'Open'; }
+        const canOpen = status === 'unlocked';
+        return `
+          <div class="lesson-row ${status === 'locked' ? 'locked' : ''}" onclick="${canOpen ? `openLesson(${lesson.id}, '${lesson.title}', ${lesson.sequence_order})` : ''}">
+            <div class="lesson-icon ${iconClass}">${iconHtml}</div>
+            <div class="lesson-title">Lesson ${lesson.sequence_order}: ${lesson.title}</div>
+            <span class="badge ${badgeClass}">${badgeText}</span>
+          </div>
+        `;
+      }).join('');
+ 
+      const allDone = allProgress.length > 0 && allProgress.every(p => p.status === 'done');
+      document.getElementById('quiz-area').style.display = allDone ? 'block' : 'none';
+    }
+ 
+    function openLesson(lessonId, title, seqOrder) {
+      currentLessonId = lessonId;
+      const content = lessonContent[seqOrder] || lessonContent[1];
+ 
+      document.getElementById('lv-tag').textContent = content.tag;
+      document.getElementById('lv-title').textContent = `Lesson ${seqOrder}: ${title}`;
+ 
+      const bodyHtml = `
+        <p>${content.intro}</p>
+        <ul>${content.points.map(p => `<li>${p}</li>`).join('')}</ul>
+        <div class="tip-box">${content.tip}</div>
+      `;
+      document.getElementById('lv-body').innerHTML = bodyHtml;
+ 
+      document.getElementById('lesson-view').style.display = 'block';
+      document.getElementById('lesson-list').style.display = 'none';
+    }
+ 
+    function completeLesson() {
+      fetch('http://localhost:3000/api/progress/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ student_id: studentId, lesson_id: currentLessonId })
+      })
+      .then(r => r.json())
+      .then(data => {
+        document.getElementById('lesson-view').style.display = 'none';
+        document.getElementById('lesson-list').style.display = 'block';
+        if (data.quizReady) {
+          document.getElementById('quiz-area').style.display = 'block';
+        }
+        loadData();
+      });
+    }
+ 
+    function goToQuiz() {
+      window.location.href = 'quiz.html';
+    }
+ 
+    loadData();
+  </script>
+</body>
+</html>

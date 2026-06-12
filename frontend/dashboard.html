@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - Tomatrix LMS</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { background: #f3f5f9; min-height: 100vh; padding: 2rem; }
+    .container { max-width: 640px; margin: 0 auto; }
+ 
+    .header {
+      background: linear-gradient(135deg, #4A90E2, #6C63FF);
+      border-radius: 18px; padding: 1.6rem 1.8rem; color: white; margin-bottom: 1.5rem;
+      box-shadow: 0 10px 30px rgba(74,144,226,0.3);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .header h1 { font-size: 22px; margin-bottom: 4px; }
+    .header .welcome { font-size: 13px; opacity: 0.9; }
+    .header .track-pill { font-size: 11px; background: rgba(255,255,255,0.18); padding: 4px 10px; border-radius: 99px; display: inline-block; margin-top: 6px; }
+    .logout-btn { font-size: 13px; color: white; cursor: pointer; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.4); padding: 8px 16px; border-radius: 10px; transition: background 0.2s; }
+    .logout-btn:hover { background: rgba(255,255,255,0.28); }
+ 
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 1.6rem; }
+    .stat { background: white; border-radius: 14px; padding: 16px; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,0.05); }
+    .stat-val { font-size: 26px; font-weight: 800; color: #4A90E2; }
+    .stat-lbl { font-size: 12px; color: #999; margin-top: 4px; font-weight: 600; }
+ 
+    .section-title { font-size: 13px; font-weight: 700; color: #9aa0a8; margin-bottom: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+ 
+    .module-card {
+      background: white; border-radius: 16px; padding: 16px 18px; margin-bottom: 12px;
+      display: flex; align-items: center; gap: 16px; cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.05); transition: all 0.2s; border: 2px solid transparent;
+    }
+    .module-card:hover { box-shadow: 0 8px 24px rgba(74,144,226,0.15); border-color: #dceaff; transform: translateY(-1px); }
+    .module-card.locked { opacity: 0.55; cursor: not-allowed; }
+ 
+    .mod-num {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg,#e8f0fe,#dbe8fc); color: #4A90E2;
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; flex-shrink: 0;
+    }
+    .mod-num.done { background: linear-gradient(135deg,#e6f4ea,#d4f0dd); color: #34A853; }
+ 
+    .mod-info { flex: 1; }
+    .mod-title { font-size: 15px; font-weight: 700; margin-bottom: 6px; color: #222; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .progress-bar { background: #eef1f5; border-radius: 99px; height: 7px; margin-top: 6px; overflow: hidden; }
+    .progress-fill { height: 7px; border-radius: 99px; background: linear-gradient(135deg,#4A90E2,#6C63FF); transition: width 0.4s; }
+ 
+    .badge { font-size: 11px; padding: 3px 10px; border-radius: 99px; font-weight: 700; }
+    .badge-done { background: #e6f4ea; color: #34A853; }
+    .badge-progress { background: #e8f0fe; color: #4A90E2; }
+    .badge-locked { background: #f0f1f3; color: #999; }
+    .badge-quiz { background: #fff3e0; color: #F57C00; }
+ 
+    .arrow { color: #c5cad2; font-size: 20px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+ 
+    <div class="header">
+      <div>
+        <h1>Your Dashboard</h1>
+        <div class="welcome" id="welcome-msg">Welcome back!</div>
+        <div class="track-pill" id="track-pill"></div>
+      </div>
+      <button class="logout-btn" onclick="logout()">Log Out</button>
+    </div>
+ 
+    <div class="stats">
+      <div class="stat"><div class="stat-val" id="stat-pct">0%</div><div class="stat-lbl">Progress</div></div>
+      <div class="stat"><div class="stat-val" id="stat-done">0</div><div class="stat-lbl">Lessons Done</div></div>
+      <div class="stat"><div class="stat-val" id="stat-total">0</div><div class="stat-lbl">Total Lessons</div></div>
+    </div>
+ 
+    <div class="section-title">Your Modules</div>
+    <div id="module-list"></div>
+ 
+  </div>
+ 
+  <script>
+    const studentId = localStorage.getItem('studentId');
+    const trackId = localStorage.getItem('trackId');
+ 
+    if (!studentId) window.location.href = 'index.html';
+ 
+    // Load student name
+    fetch(`http://localhost:3000/api/students/${studentId}`)
+      .then(r => r.json())
+      .then(student => {
+        document.getElementById('welcome-msg').textContent = 'Welcome back, ' + student.name + '!';
+      });
+ 
+    // Load track name
+    fetch('http://localhost:3000/api/modules/tracks/all')
+      .then(r => r.json())
+      .then(tracks => {
+        const t = tracks.find(tr => tr.id == trackId);
+        if (t) document.getElementById('track-pill').textContent = '🎯 ' + t.name;
+      });
+ 
+    // Load modules and progress
+    Promise.all([
+      fetch(`http://localhost:3000/api/modules/track/${trackId}`).then(r => r.json()),
+      fetch(`http://localhost:3000/api/progress/${studentId}`).then(r => r.json())
+    ]).then(([modules, progress]) => {
+ 
+      const lessonFetches = modules.map(m =>
+        fetch(`http://localhost:3000/api/modules/${m.id}/lessons`).then(r => r.json())
+      );
+ 
+      Promise.all(lessonFetches).then(allLessonGroups => {
+        const lessonModuleMap = {};
+        allLessonGroups.forEach((lessons, i) => {
+          lessons.forEach(l => {
+            lessonModuleMap[l.id] = modules[i].id;
+          });
+        });
+ 
+        renderDashboard(modules, progress, lessonModuleMap);
+      });
+    });
+ 
+    function renderDashboard(modules, progress, lessonModuleMap) {
+      const total = progress.length;
+      const done = progress.filter(p => p.status === 'done').length;
+      const pct = total ? Math.round(done / total * 100) : 0;
+ 
+      document.getElementById('stat-pct').textContent = pct + '%';
+      document.getElementById('stat-done').textContent = done;
+      document.getElementById('stat-total').textContent = total;
+ 
+      const el = document.getElementById('module-list');
+      el.innerHTML = modules.map((mod, i) => {
+        const modLessons = progress.filter(p => lessonModuleMap[p.lesson_id] === mod.id);
+        const modDone = modLessons.filter(p => p.status === 'done').length;
+        const modTotal = modLessons.length;
+        const modPct = modTotal ? Math.round(modDone / modTotal * 100) : 0;
+        const isUnlocked = modLessons.some(p => p.status === 'unlocked' || p.status === 'done');
+        const isComplete = modTotal > 0 && modDone === modTotal;
+ 
+        let badge = `<span class="badge badge-locked">🔒 Locked</span>`;
+        if (isUnlocked && !isComplete) badge = `<span class="badge badge-progress">In Progress</span>`;
+        if (isComplete) badge = `<span class="badge badge-quiz">📝 Quiz Ready</span>`;
+ 
+        return `
+          <div class="module-card ${!isUnlocked ? 'locked' : ''}"
+            onclick="${isUnlocked ? `goToModule(${mod.id})` : ''}">
+            <div class="mod-num ${isComplete ? 'done' : ''}">${isComplete ? '✓' : (i + 1)}</div>
+            <div class="mod-info">
+              <div class="mod-title">${mod.title} ${badge}</div>
+              <div class="progress-bar">
+                <div class="progress-fill" style="width:${modPct}%"></div>
+              </div>
+              <div style="font-size:11px;color:#999;margin-top:5px;font-weight:600;">${modPct}% complete · ${modDone}/${modTotal} lessons</div>
+            </div>
+            ${isUnlocked ? '<span class="arrow">›</span>' : ''}
+          </div>
+        `;
+      }).join('');
+    }
+ 
+    function goToModule(moduleId) {
+      localStorage.setItem('moduleId', moduleId);
+      window.location.href = 'lesson.html';
+    }
+ 
+    function logout() {
+      localStorage.removeItem('studentId');
+      localStorage.removeItem('trackId');
+      localStorage.removeItem('moduleId');
+      window.location.href = 'index.html';
+    }
+  </script>
+</body>
+</html>
